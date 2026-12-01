@@ -9,9 +9,11 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 import yfinance as yf
+from yfinance.exceptions import YFException
 
 from src.portfolio_engine import reconcile_portfolio_prices
 from src.price_providers import (
+    FETCH_ERRORS,
     fetch_coingecko_history,
     fetch_nasdaq_history,
     fetch_yahoo_v8_history,
@@ -29,6 +31,9 @@ class MarketDataBundle:
     verification_df: pd.DataFrame
     invalid_tickers: list[str]
 
+
+# yfinance raises its own errors, plus network (OSError-based) and parsing errors
+YF_ERRORS = (YFException, OSError, *FETCH_ERRORS)
 
 REQUIRED_COLUMNS: tuple[str, ...] = (
     "ticker",
@@ -237,7 +242,7 @@ def fetch_price_history_with_sources(
             progress=False,
             threads=False,
         )
-    except Exception:
+    except YF_ERRORS:
         raw = pd.DataFrame()
 
     prices = _extract_close_prices(raw, unique_tickers)
@@ -271,7 +276,7 @@ def fetch_price_history_with_sources(
             if not single_prices.empty and ticker in single_prices.columns and not single_prices[ticker].dropna().empty:
                 fallback_series = single_prices[ticker].dropna()
                 source_label = "Yahoo Finance"
-        except Exception:
+        except YF_ERRORS:
             pass
 
         if fallback_series.empty:

@@ -77,6 +77,7 @@ investment-portfolio-tracker/
 │   └── config.toml               # Dark theme: Inter font, rounded corners, #1C1917 background, #60A5FA accent
 ├── requirements.txt              # App dependencies (pinned)
 ├── requirements-dev.txt          # Adds pytest
+├── LICENSE                       # MIT
 └── README.md
 ```
 
@@ -105,3 +106,9 @@ pytest -v
 # 5. Launch the Streamlit app
 streamlit run app.py
 ```
+
+---
+
+## License
+
+MIT. See [LICENSE](LICENSE).

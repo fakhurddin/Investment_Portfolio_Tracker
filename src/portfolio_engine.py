@@ -7,7 +7,7 @@ so they remain UI-agnostic and thoroughly unit-testable.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterable
+from collections.abc import Iterable
 
 import numpy as np
 import pandas as pd

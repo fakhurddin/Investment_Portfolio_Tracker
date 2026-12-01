@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time, timedelta
 import re
-from typing import Iterable
 
 import pandas as pd
 import requests
+
+# What a failed web request or an unexpected reply can raise. Anything else is a real bug and should surface.
+FETCH_ERRORS = (requests.RequestException, ValueError, KeyError, TypeError, AttributeError, IndexError)
 
 _HEADERS = {
     "User-Agent": (
@@ -95,7 +98,7 @@ def fetch_yahoo_v8_quote(ticker: str, timeout: float = 6.0) -> tuple[float | Non
             if price is not None and price > 0:
                 chg = ((price / prev) - 1.0) if (prev and prev > 0) else None
                 return price, chg
-        except Exception:
+        except FETCH_ERRORS:
             continue
     return None, None
 
@@ -132,7 +135,7 @@ def fetch_yahoo_v8_history(
             series = series[~series.index.duplicated(keep="last")].sort_index()
             if not series.empty:
                 return series
-        except Exception:
+        except FETCH_ERRORS:
             continue
     return pd.Series(dtype=float)
 
@@ -174,7 +177,7 @@ def fetch_cnbc_quotes(
                     quotes[orig_t] = price
                 if chg_pct is not None:
                     changes[orig_t] = chg_pct / 100.0
-    except Exception:
+    except FETCH_ERRORS:
         pass
     return quotes, changes
 
@@ -197,7 +200,7 @@ def fetch_nasdaq_quote(ticker: str, timeout: float = 6.0) -> tuple[float | None,
             chg_pct = _parse_number(primary.get("percentageChange"))
             if price is not None and price > 0:
                 return price, (chg_pct / 100.0 if chg_pct is not None else None)
-        except Exception:
+        except FETCH_ERRORS:
             continue
     return None, None
 
@@ -237,7 +240,7 @@ def fetch_nasdaq_history(
                 series = pd.Series(closes, index=pd.DatetimeIndex(dates), name=ticker, dtype=float)
                 series = series[~series.index.duplicated(keep="last")].sort_index()
                 return series
-        except Exception:
+        except FETCH_ERRORS:
             continue
     return pd.Series(dtype=float)
 
@@ -269,7 +272,7 @@ def fetch_coingecko_quotes(
                 quotes[t] = px
             if chg is not None:
                 changes[t] = chg / 100.0
-    except Exception:
+    except FETCH_ERRORS:
         pass
     return quotes, changes
 
@@ -300,7 +303,7 @@ def fetch_coingecko_history(
         series = pd.Series(vals, index=idx, name=ticker, dtype=float)
         series = series[~series.index.duplicated(keep="last")].sort_index()
         return series
-    except Exception:
+    except FETCH_ERRORS:
         return pd.Series(dtype=float)
 
 
