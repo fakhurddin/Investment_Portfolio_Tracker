@@ -14,7 +14,7 @@ import streamlit as st
 
 from src.charts import (
     plot_allocation_donut,
-    plot_allocation_sunburst,
+    plot_allocation_treemap,
     plot_correlation_heatmap,
     plot_cumulative_performance,
     plot_drawdown_chart,
@@ -63,6 +63,10 @@ REPO_URL = "https://github.com/fakhurddin/Investment_Portfolio_Tracker"
 ROLLING_WINDOW = 30
 CHART_CONFIG = {"displayModeBar": False}
 TONE = {"good": GREEN, "warn": AMBER, "info": BLUE}
+SOURCE_LABELS = {"Sample": ":material/folder_open: Sample", "Upload CSV": ":material/upload_file: My CSV"}
+GROWTH_VIEWS = {"growth": ":material/trending_up: Growth of 100", "percent": ":material/percent: % return"}
+GROUPS = {"asset_class": "Asset class", "sector": "Sector", "ticker": "Ticker"}
+TARGET_LABELS = {"Equal weight": ":material/balance: Equal weight", "My own targets": ":material/edit: My own targets"}
 
 st.set_page_config(page_title="Investment Portfolio Tracker", page_icon=":material/monitoring:", layout="wide")
 
@@ -99,10 +103,6 @@ st.markdown(f"""
       box-shadow: 0 1px 2px rgba(0,0,0,.3), 0 4px 14px rgba(0,0,0,.25); }}
   [data-testid="stTab"][data-focus-visible="true"] {{ outline: 2px solid {BLUE}; outline-offset: 2px; }}
   [data-testid="stTabs"] .react-aria-SelectionIndicator {{ display: none; }}
-  /* the small tab bar inside the allocation card stays compact */
-  [class*="st-key-card"] [data-testid="stTabs"] [role="tablist"] {{ margin-bottom: .6rem; }}
-  [class*="st-key-card"] [data-testid="stTab"] {{ min-height: 38px; padding: .35rem .8rem; }}
-  [class*="st-key-card"] [data-testid="stTab"] p {{ font-size: .9rem; }}
   @media (max-width: 700px) {{
     .block-container {{ padding: 1.4rem 1rem 2.5rem; }}
     .steps {{ grid-template-columns: 1fr; }}
@@ -179,7 +179,8 @@ def render_sidebar(samples: dict[str, pd.DataFrame]) -> Settings:
 
     sb.markdown("<span class='eyebrow'>1 · Your portfolio</span>", unsafe_allow_html=True)
     source = sb.segmented_control("Portfolio source", ["Sample", "Upload CSV"], default="Sample", required=True,
-                                  label_visibility="collapsed", width="stretch")
+                                  label_visibility="collapsed", width="stretch", format_func=SOURCE_LABELS.get,
+                                  help="Use a ready-made sample or your own CSV file.")
     holdings, source_key = empty_holdings(), ""
     if source == "Sample":
         if samples:
@@ -214,7 +215,7 @@ def render_sidebar(samples: dict[str, pd.DataFrame]) -> Settings:
 
     sb.markdown("<span class='eyebrow'>3 · Period</span>", unsafe_allow_html=True)
     timeframe = sb.segmented_control("Period", list(TIMEFRAME_DAYS), default="1Y", required=True,
-                                     label_visibility="collapsed")
+                                     label_visibility="collapsed", help="How far back to look. M = months, Y = years.")
     custom_start = custom_end = None
     if timeframe == "Custom":
         today = date.today()
@@ -229,7 +230,8 @@ def render_sidebar(samples: dict[str, pd.DataFrame]) -> Settings:
     sb.markdown("<span class='eyebrow'>4 · Prices</span>", unsafe_allow_html=True)
     verify = sb.toggle("Cross-check live prices", value=True,
                        help="Compares Yahoo Finance, CNBC, Nasdaq and CoinGecko and ignores prices that disagree.")
-    if sb.button("Refresh prices", icon=":material/refresh:", width="stretch"):
+    if sb.button("Refresh prices", icon=":material/refresh:", width="stretch",
+                 help="Fetch the latest prices again (they are kept for 5 minutes)."):
         fetch_live_verified_quotes.clear()
         st.rerun()
 
@@ -361,21 +363,21 @@ def render_insights(a: Analysis, s: Settings) -> None:
 
 def render_performance(a: Analysis, s: Settings) -> None:
     with st.container(border=True, key="card_growth"):
-        head, mode = st.columns([3, 1], vertical_alignment="center")
-        head.markdown("#### Growth over time")
-        scale = mode.segmented_control("Scale", ["Base 100", "% Return"], default="Base 100", required=True,
-                                       label_visibility="collapsed", width="stretch")
-        st.caption(f"Your portfolio against the {s.benchmark_label}. "
-                   + ("Both start at 100, so 120 means +20%." if scale == "Base 100" else "Total return since the start."))
-        st.plotly_chart(plot_cumulative_performance(a.returns, a.bench_returns, s.benchmark_label, scale),
+        st.markdown("#### :material/show_chart: Growth over time")
+        view = st.segmented_control("Show as", list(GROWTH_VIEWS), default="growth", required=True,
+                                    format_func=GROWTH_VIEWS.get)
+        st.caption(f"Blue is your portfolio, the dotted grey line is the {s.benchmark_label}. "
+                   + ("Both start at 100, so 120 means +20%." if view == "growth" else "Total gain or loss since the start."))
+        st.plotly_chart(plot_cumulative_performance(a.returns, a.bench_returns, s.benchmark_label, view),
                         width="stretch", config=CHART_CONFIG)
 
     left, right = st.columns([2, 1])
     with left:
-        chart_card("monthly", "Month by month", "Return in each month. Green months gained, red months lost.",
+        chart_card("monthly", ":material/calendar_month: Month by month",
+                   "Green months gained, red months lost (up to the last 24 months).",
                    plot_monthly_returns(a.returns))
     with right, st.container(border=True, key="card_movers", height="stretch"):
-        st.markdown("#### Best and worst")
+        st.markdown("#### :material/swap_vert: Best and worst")
         st.caption("Gain or loss against what you paid.")
         summary = a.summary
         best = summary.loc[summary["unrealized_pnl_pct"].idxmax()]
@@ -391,7 +393,7 @@ def render_performance(a: Analysis, s: Settings) -> None:
 
     with st.container(border=True, key="card_holdings"):
         head, export = st.columns([3, 1], vertical_alignment="center")
-        head.markdown("#### Holdings")
+        head.markdown("#### :material/table_rows: Holdings")
         export.download_button("Download as CSV", a.summary.to_csv(index=False).encode(), "holdings.csv", "text/csv",
                                icon=":material/download:", width="stretch")
         table = a.summary.assign(weight=a.summary["weight"] * 100, unrealized_pnl_pct=a.summary["unrealized_pnl_pct"] * 100,
@@ -456,53 +458,59 @@ def render_risk(a: Analysis, s: Settings) -> None:
 
     left, right = st.columns(2)
     with left:
-        chart_card("drawdown", "Drops from the high", "How far below its previous high the portfolio was on each day.",
+        chart_card("drawdown", ":material/trending_down: Drops from the high",
+                   "How far below its previous high the portfolio was on each day. Closer to 0% is better.",
                    plot_drawdown_chart(a.returns, a.bench_returns, s.benchmark_label))
     with right:
         roll = compute_rolling_volatility(a.returns, window=ROLLING_WINDOW)
         if roll.empty:
             with st.container(border=True, key="card_vol", height="stretch"):
-                st.markdown(f"#### {ROLLING_WINDOW}-day volatility")
+                st.markdown(f"#### :material/ssid_chart: {ROLLING_WINDOW}-day volatility")
                 st.info("Choose a period of 3M or longer to see this chart.", icon=":material/info:")
         else:
             bench_roll = compute_rolling_volatility(a.bench_returns, window=ROLLING_WINDOW) if a.has_bench else pd.Series(dtype=float)
-            chart_card("vol", f"{ROLLING_WINDOW}-day volatility", "How bumpy the ride was over the last 30 trading days.",
+            chart_card("vol", f":material/ssid_chart: {ROLLING_WINDOW}-day volatility",
+                       "How bumpy the ride was over the last 30 trading days. Lower is calmer.",
                        plot_rolling_volatility(roll, bench_roll, s.benchmark_label))
 
     left, right = st.columns(2)
     with left:
         if a.corr.shape[0] >= 2:
             hi, lo = find_extreme_correlation_pairs(a.corr)
-            caption = "1 means two holdings move together, 0 means unrelated, below 0 means opposite."
+            caption = "Green pairs move independently, which spreads risk; red pairs move together."
             if hi and lo:
                 caption += f" Most alike: {hi[0]} & {hi[1]} ({hi[2]:.2f}). Least: {lo[0]} & {lo[1]} ({lo[2]:.2f})."
-            chart_card("corr", "Which holdings move together", caption, plot_correlation_heatmap(a.corr))
+            chart_card("corr", ":material/hub: Which holdings move together", caption, plot_correlation_heatmap(a.corr))
         else:
             with st.container(border=True, key="card_corr", height="stretch"):
-                st.markdown("#### Which holdings move together")
+                st.markdown("#### :material/hub: Which holdings move together")
                 st.info("Needs at least 2 holdings.", icon=":material/info:")
     with right:
         rr = compute_asset_risk_return(a.summary, a.prices, risk_free_rate=s.risk_free_rate)
-        chart_card("rr", "Risk and return of each holding",
-                   "Up is more return, right is more swing. Bigger bubbles are bigger positions.",
+        chart_card("rr", ":material/bubble_chart: Risk and return of each holding",
+                   "Top-left is best: more return, less swing. Bigger bubbles are bigger positions.",
                    plot_risk_return_scatter(rr))
 
 
 def render_allocation(a: Analysis) -> None:
-    left, right = st.columns([1.1, 1])
+    left, right = st.columns([1.2, 1])
     with left:
-        chart_card("sunburst", "Where the money is", "Asset class, then sector, then ticker. Click a ring to zoom in.",
-                   plot_allocation_sunburst(a.summary))
+        chart_card("treemap", ":material/dashboard: Where the money is",
+                   "Each box is a holding: the bigger the box, the more money. Boxes are grouped by asset class.",
+                   plot_allocation_treemap(a.summary))
     with right, st.container(border=True, key="card_donut", height="stretch"):
-        st.markdown("#### Split by")
-        for tab, col in zip(st.tabs(["Asset class", "Sector", "Ticker"]), ["asset_class", "sector", "ticker"]):
-            with tab:
-                st.plotly_chart(plot_allocation_donut(a.summary, col), width="stretch", config=CHART_CONFIG)
+        st.markdown("#### :material/donut_large: Split by")
+        group = st.segmented_control("Group by", list(GROUPS), default="asset_class", required=True,
+                                     format_func=GROUPS.get, label_visibility="collapsed", width="stretch")
+        st.caption("Share of the total value in each group.")
+        st.plotly_chart(plot_allocation_donut(a.summary, group), width="stretch", config=CHART_CONFIG)
 
     with st.container(border=True, key="card_rebalance"):
         st.markdown("#### :material/balance: Rebalancing helper")
         st.caption("Pick target weights and see what to buy or sell to get there.")
-        mode = st.segmented_control("Target", ["Equal weight", "My own targets"], default="Equal weight", required=True)
+        mode = st.segmented_control("Rebalance to", ["Equal weight", "My own targets"], default="Equal weight",
+                                    required=True, format_func=TARGET_LABELS.get,
+                                    help="Equal weight gives every holding the same share.")
         n = len(a.summary)
         if mode == "Equal weight":
             targets = {t: 1.0 / n for t in a.summary["ticker"]}
