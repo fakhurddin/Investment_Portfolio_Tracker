@@ -1,5 +1,9 @@
 # Investment Portfolio Tracker
 
+[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://fakhurddin-portfolio-tracker.streamlit.app/)
+
+**Live Demo:** [fakhurddin-portfolio-tracker.streamlit.app](https://fakhurddin-portfolio-tracker.streamlit.app/)
+
 An interactive **Investment Portfolio Analytics & Risk Dashboard** built with **Python**, **Streamlit**, **Pandas**, **NumPy**, **Plotly**, and **yfinance** by **Fakhurddin J.**
 
 Designed with a zero-friction first load (preloaded realistic portfolios), clean separation between pure financial math (`src/portfolio_engine.py`) and UI (`app.py`), and comprehensive unit tests (`pytest`).
@@ -80,8 +84,8 @@ investment-portfolio-tracker/
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/<your-username>/investment-portfolio-tracker.git
-cd investment-portfolio-tracker
+git clone https://github.com/fakhurddin/Investment_Portfolio_Tracker.git
+cd Investment_Portfolio_Tracker
 
 # 2. Create and activate a Python 3.11+ virtual environment
 python -m venv .venv
