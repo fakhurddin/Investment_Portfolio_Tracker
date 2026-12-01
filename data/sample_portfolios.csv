@@ -1,0 +1,20 @@
+portfolio_name,ticker,shares,avg_buy_price,asset_class,sector
+Growth Tech,AAPL,45,165.00,Equity,Technology
+Growth Tech,MSFT,25,340.00,Equity,Technology
+Growth Tech,NVDA,60,72.50,Equity,Technology
+Growth Tech,GOOGL,35,142.00,Equity,Communication Services
+Growth Tech,AMZN,30,158.00,Equity,Consumer Discretionary
+Growth Tech,QQQ,20,410.00,ETF,Broad Tech
+Balanced Dividend,JNJ,40,155.00,Equity,Healthcare
+Balanced Dividend,PG,45,152.00,Equity,Consumer Staples
+Balanced Dividend,KO,85,58.50,Equity,Consumer Staples
+Balanced Dividend,JPM,30,168.00,Equity,Financials
+Balanced Dividend,XOM,42,106.00,Equity,Energy
+Balanced Dividend,SCHD,285,25.50,ETF,Dividend Equity
+Balanced Dividend,BND,80,72.50,Fixed Income,Bonds
+Global ETF Mix,VTI,45,242.00,US Equity,Broad Market
+Global ETF Mix,VXUS,90,57.50,International Equity,Global Ex-US
+Global ETF Mix,BND,110,72.00,Fixed Income,Bonds
+Global ETF Mix,VNQ,45,84.00,Real Estate,REITs
+Global ETF Mix,GLD,25,198.00,Commodity,Precious Metals
+Global ETF Mix,QQQ,15,415.00,US Equity,Technology
