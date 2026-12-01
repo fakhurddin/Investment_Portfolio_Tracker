@@ -429,14 +429,6 @@ def compute_cumulative_returns(returns: pd.Series) -> pd.Series:
     return (1.0 + clean).cumprod() - 1.0
 
 
-def compute_wealth_index(returns: pd.Series, base: float = 100.0) -> pd.Series:
-    """Compute normalized wealth index starting from `base` (e.g., 100)."""
-    clean = _clean_returns(returns)
-    if clean.empty:
-        return pd.Series(dtype=float)
-    return base * (1.0 + clean).cumprod()
-
-
 def compute_total_return(returns: pd.Series) -> float:
     """Compute compounded total return over the full return series."""
     clean = _clean_returns(returns)
@@ -818,14 +810,13 @@ def format_money(value: float, signed: bool = False) -> str:
 
 def generate_portfolio_insights(
     holdings_summary: pd.DataFrame,
-    portfolio_metrics: PortfolioMetrics,
-    benchmark_returns: pd.Series,
-    benchmark_label: str,
     corr_matrix: pd.DataFrame,
     concentration: ConcentrationMetrics,
-    risk_free_rate: float = 0.04,
 ) -> list[Insight]:
-    """Up to four data-backed findings in plain language."""
+    """Up to three data-backed findings in plain language.
+
+    The comparison with the benchmark is not repeated here: the KPI cards already show it.
+    """
     insights: list[Insight] = []
     has_holdings = holdings_summary is not None and not holdings_summary.empty
 
@@ -841,19 +832,6 @@ def generate_portfolio_insights(
                     f"**{worst['unrealized_pnl_pct']:+.1%}** ({format_money(worst['unrealized_pnl'], signed=True)}).")
         insights.append(Insight("Best and worst holdings", text,
                                 "good" if best["unrealized_pnl_pct"] >= 0 else "warn"))
-
-    clean_bench = _clean_returns(benchmark_returns)
-    if not clean_bench.empty and portfolio_metrics.trading_days >= 2:
-        bench_sharpe = compute_sharpe_ratio(clean_bench, risk_free_rate=risk_free_rate)
-        ret_diff = portfolio_metrics.period_return - compute_total_return(clean_bench)
-        ahead = ret_diff >= 0
-        insights.append(Insight(
-            f"Compared with the {benchmark_label}",
-            f"The portfolio returned **{portfolio_metrics.period_return:+.1%}**, "
-            f"**{abs(ret_diff):.1%} {'ahead of' if ahead else 'behind'}** the index. Return per unit of risk "
-            f"(Sharpe) is **{portfolio_metrics.sharpe_ratio:.2f}** vs **{bench_sharpe:.2f}**, and it moves "
-            f"**{portfolio_metrics.beta:.2f}x** as much as the index.",
-            "good" if ahead else "warn"))
 
     highest_pair, lowest_pair = find_extreme_correlation_pairs(corr_matrix)
     if highest_pair is not None:

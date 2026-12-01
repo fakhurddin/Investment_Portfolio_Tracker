@@ -53,7 +53,6 @@ from src.portfolio_engine import (
     compute_rolling_volatility,
     compute_sharpe_ratio,
     compute_total_return,
-    find_extreme_correlation_pairs,
     format_money,
     generate_portfolio_insights,
 )
@@ -64,8 +63,7 @@ ROLLING_WINDOW = 30
 CHART_CONFIG = {"displayModeBar": False}
 TONE = {"good": GREEN, "warn": AMBER, "info": BLUE}
 SOURCE_LABELS = {"Sample": ":material/folder_open: Sample", "Upload CSV": ":material/upload_file: My CSV"}
-GROWTH_VIEWS = {"growth": ":material/trending_up: Growth of 100", "percent": ":material/percent: % return"}
-GROUPS = {"asset_class": "Asset class", "sector": "Sector", "ticker": "Ticker"}
+GROUPS = {"asset_class": "Asset class", "sector": "Sector"}
 TARGET_LABELS = {"Equal weight": ":material/balance: Equal weight", "My own targets": ":material/edit: My own targets"}
 
 st.set_page_config(page_title="Investment Portfolio Tracker", page_icon=":material/monitoring:", layout="wide")
@@ -80,17 +78,8 @@ st.markdown(f"""
   [data-testid="stBaseButton-primary"] {{ color: #0F172A; }}
   .muted {{ color: {MUTED}; }}
   .eyebrow {{ color: {MUTED}; font-size: .78rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }}
-  .steps {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; margin: .4rem 0 1.25rem; }}
-  .step {{ display: flex; gap: .75rem; align-items: flex-start; background: {SURFACE}; border: 1px solid {BORDER};
-           border-radius: 16px; padding: .85rem 1rem; }}
-  .step b {{ display: block; font-size: .95rem; }}
-  .step span {{ color: {MUTED}; font-size: .86rem; line-height: 1.4; }}
-  .num {{ flex: 0 0 28px; height: 28px; border-radius: 999px; background: rgba(96,165,250,.14); color: {BLUE};
-          display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: .85rem; }}
   .tone {{ display: inline-flex; align-items: center; gap: .45rem; font-weight: 600; margin-bottom: .2rem; }}
   .tone i {{ width: 9px; height: 9px; border-radius: 999px; display: inline-block; }}
-  .pill {{ display: inline-flex; align-items: center; padding: .15rem .6rem; border-radius: 999px; font-size: .8rem;
-           font-weight: 600; }}
   /* tabs: a large, clearly clickable pill switcher (same as the churn app) */
   [data-testid="stTabs"] [role="tablist"] {{ display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .4rem;
       padding: .35rem; margin-bottom: 1.4rem; background: #161311; border: 1px solid {BORDER}; border-radius: 999px; }}
@@ -105,9 +94,6 @@ st.markdown(f"""
   [data-testid="stTabs"] .react-aria-SelectionIndicator {{ display: none; }}
   @media (max-width: 700px) {{
     .block-container {{ padding: 1.4rem 1rem 2.5rem; }}
-    .steps {{ grid-template-columns: 1fr; }}
-    .step {{ padding: .65rem .85rem; align-items: center; }}
-    .step span:not(.num) {{ display: none; }}
     [class*="st-key-kpis"] [data-testid="stHorizontalBlock"] {{ flex-flow: row wrap !important; gap: .6rem !important; }}
     [class*="st-key-kpis"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {{
         flex: 1 1 calc(50% - .3rem) !important; min-width: calc(50% - .3rem) !important; width: auto !important; }}
@@ -155,12 +141,6 @@ class Analysis:
 
 
 # ── small building blocks ──────────────────────────────────────────────────────
-def steps_html(items: list[tuple[str, str]]) -> str:
-    return "<div class='steps'>" + "".join(
-        f"<div class='step'><span class='num'>{i}</span><div><b>{title}</b><span>{text}</span></div></div>"
-        for i, (title, text) in enumerate(items, 1)) + "</div>"
-
-
 def chart_card(key: str, title: str, caption: str, fig) -> None:
     with st.container(border=True, key=f"card_{key}"):
         st.markdown(f"#### {title}")
@@ -239,13 +219,12 @@ def render_sidebar(samples: dict[str, pd.DataFrame]) -> Settings:
 
 
 def render_filters(holdings: pd.DataFrame) -> pd.DataFrame:
-    """Sidebar filters, built from the holdings in use."""
-    sb = st.sidebar
-    sb.markdown("<span class='eyebrow'>5 · Focus on</span>", unsafe_allow_html=True)
+    """Sidebar filters, built from the holdings in use (collapsed until needed)."""
     classes = sorted(holdings["asset_class"].astype(str).unique())
     sectors = sorted(holdings["sector"].astype(str).unique())
-    picked_classes = sb.multiselect("Asset classes", classes, default=classes)
-    picked_sectors = sb.multiselect("Sectors", sectors, default=sectors)
+    with st.sidebar.expander("5 · Focus on part of the portfolio", icon=":material/filter_alt:"):
+        picked_classes = st.multiselect("Asset classes", classes, default=classes)
+        picked_sectors = st.multiselect("Sectors", sectors, default=sectors)
     mask = holdings["asset_class"].isin(picked_classes) & holdings["sector"].isin(picked_sectors)
     return holdings[mask].reset_index(drop=True)
 
@@ -347,49 +326,24 @@ def render_kpis(a: Analysis, s: Settings) -> None:
                 help="The biggest fall from a high point to a later low in this period.")
 
 
-def render_insights(a: Analysis, s: Settings) -> None:
-    insights = generate_portfolio_insights(a.summary, a.metrics, a.bench_returns, s.benchmark_label, a.corr,
-                                           a.concentration, risk_free_rate=s.risk_free_rate)
+def render_insights(a: Analysis) -> None:
+    insights = generate_portfolio_insights(a.summary, a.corr, a.concentration)
     if not insights:
         return
     st.markdown("<span class='eyebrow'>What stands out</span>", unsafe_allow_html=True)
-    cols = st.columns(2)
-    for i, ins in enumerate(insights):
-        with cols[i % 2].container(border=True, key=f"card_insight_{i}", height="stretch"):
+    for col, (i, ins) in zip(st.columns(len(insights)), enumerate(insights)):
+        with col.container(border=True, key=f"card_insight_{i}", height="stretch"):
             st.markdown(f"<span class='tone'><i style='background:{TONE[ins.tone]}'></i>{ins.title}</span>",
                         unsafe_allow_html=True)
             st.markdown(ins.text.replace("$", "\\$"))
 
 
 def render_performance(a: Analysis, s: Settings) -> None:
-    with st.container(border=True, key="card_growth"):
-        st.markdown("#### :material/show_chart: Growth over time")
-        view = st.segmented_control("Show as", list(GROWTH_VIEWS), default="growth", required=True,
-                                    format_func=GROWTH_VIEWS.get)
-        st.caption(f"Blue is your portfolio, the dotted grey line is the {s.benchmark_label}. "
-                   + ("Both start at 100, so 120 means +20%." if view == "growth" else "Total gain or loss since the start."))
-        st.plotly_chart(plot_cumulative_performance(a.returns, a.bench_returns, s.benchmark_label, view),
-                        width="stretch", config=CHART_CONFIG)
-
-    left, right = st.columns([2, 1])
-    with left:
-        chart_card("monthly", ":material/calendar_month: Month by month",
-                   "Green months gained, red months lost (up to the last 24 months).",
-                   plot_monthly_returns(a.returns))
-    with right, st.container(border=True, key="card_movers", height="stretch"):
-        st.markdown("#### :material/swap_vert: Best and worst")
-        st.caption("Gain or loss against what you paid.")
-        summary = a.summary
-        best = summary.loc[summary["unrealized_pnl_pct"].idxmax()]
-        worst = summary.loc[summary["unrealized_pnl_pct"].idxmin()]
-        st.metric(f"Best: {best['ticker']}", f"{best['unrealized_pnl_pct']:+.1%}",
-                  f"{format_money(best['unrealized_pnl'], signed=True)} · {best['sector']}", border=True)
-        st.metric(f"Worst: {worst['ticker']}", f"{worst['unrealized_pnl_pct']:+.1%}",
-                  f"{format_money(worst['unrealized_pnl'], signed=True)} · {worst['sector']}", border=True)
-        up = summary.loc[summary["daily_change_pct"].idxmax()]
-        down = summary.loc[summary["daily_change_pct"].idxmin()]
-        st.caption(f"Latest day: **{up['ticker']}** {up['daily_change_pct']:+.2%}, "
-                   f"**{down['ticker']}** {down['daily_change_pct']:+.2%}.")
+    chart_card("growth", ":material/show_chart: Growth over time",
+               f"Total gain or loss since the start. Blue is your portfolio, the dotted grey line is the {s.benchmark_label}.",
+               plot_cumulative_performance(a.returns, a.bench_returns, s.benchmark_label))
+    chart_card("monthly", ":material/calendar_month: Month by month",
+               "Green months gained, red months lost (up to the last 24 months).", plot_monthly_returns(a.returns))
 
     with st.container(border=True, key="card_holdings"):
         head, export = st.columns([3, 1], vertical_alignment="center")
@@ -398,10 +352,9 @@ def render_performance(a: Analysis, s: Settings) -> None:
                                icon=":material/download:", width="stretch")
         table = a.summary.assign(weight=a.summary["weight"] * 100, unrealized_pnl_pct=a.summary["unrealized_pnl_pct"] * 100,
                                  daily_change_pct=a.summary["daily_change_pct"] * 100)
-        st.dataframe(table.drop(columns=["cost_basis"]), hide_index=True, width="stretch", column_config={
+        st.dataframe(table.drop(columns=["cost_basis", "shares", "avg_buy_price"]), hide_index=True, width="stretch",
+                     column_config={
             "ticker": "Ticker", "asset_class": "Asset class", "sector": "Sector",
-            "shares": st.column_config.NumberColumn("Shares", format="%.2f"),
-            "avg_buy_price": st.column_config.NumberColumn("Bought at", format="$%.2f"),
             "current_price": st.column_config.NumberColumn("Price now", format="$%.2f"),
             "market_value": st.column_config.NumberColumn("Value", format="$%,.0f"),
             "weight": st.column_config.ProgressColumn("Weight", format="%.1f%%", min_value=0, max_value=100),
@@ -418,11 +371,9 @@ def render_price_check(bundle: MarketDataBundle) -> None:
     if v.empty:
         return
     checked = int((v["sources_used"] >= 2).sum())
-    flagged = v[v["status"].str.contains("Divergence|Outlier", na=False)]
-    if not flagged.empty:
-        st.info(f"Sources disagreed on **{', '.join(flagged['ticker'])}**; outliers were ignored. "
-                "See the price check below.", icon=":material/info:")
-    with st.expander(f"Price check: {checked} of {len(v)} prices confirmed by 2 or more sources",
+    flagged = int(v["status"].str.contains("Divergence|Outlier", na=False).sum())
+    note = f", {flagged} with a source ignored" if flagged else ""
+    with st.expander(f"Price check: {checked} of {len(v)} prices confirmed by 2 or more sources{note}",
                      icon=":material/verified:"):
         st.caption("Each live price is compared across Yahoo Finance, CNBC, Nasdaq and CoinGecko (crypto). With 3 or "
                    "more sources, a price more than 2% from the middle value is ignored; 2 sources within 1% are averaged.")
@@ -439,57 +390,54 @@ def render_price_check(bundle: MarketDataBundle) -> None:
 
 
 def render_risk(a: Analysis, s: Settings) -> None:
-    m, c = a.metrics, a.concentration
-    concentrated = c.is_single_concentrated or c.is_top3_concentrated
-    r = st.container(key="kpis_risk").columns(4)
-    r[0].metric("Beta", f"{m.beta:.2f}" if a.has_bench else "n/a", border=True,
-                help=f"How much the portfolio moves when the {s.benchmark_label} moves 1%. 1.2 means 1.2%.")
-    r[1].metric("Sortino ratio", f"{m.sortino_ratio:.2f}", border=True,
-                help="Like Sharpe, but only counts the bad swings. Higher is better.")
-    r[2].metric("Bad-day loss (95% VaR)", f"{m.var_95:.2%}", f"about {format_money(m.total_value * m.var_95)} on 1 day in 20",
-                delta_color="off", delta_arrow="off", border=True,
-                help="On 1 trading day in 20, the portfolio lost at least this much in this period.")
-    r[3].metric("Largest holding", f"{c.top_weight:.1%}", f"Top 3: {c.top3_weight:.1%}",
-                delta_color="off", delta_arrow="off", border=True,
-                help="Flagged when one holding is above 25% or the top 3 are above 60% of the value.")
-    if concentrated:
-        st.warning(f"**{c.top_ticker}** is **{c.top_weight:.1%}** of this portfolio and the top 3 are "
-                   f"**{c.top3_weight:.1%}**, so a few positions drive most of the results.", icon=":material/warning:")
-
     left, right = st.columns(2)
     with left:
         chart_card("drawdown", ":material/trending_down: Drops from the high",
                    "How far below its previous high the portfolio was on each day. Closer to 0% is better.",
                    plot_drawdown_chart(a.returns, a.bench_returns, s.benchmark_label))
     with right:
-        roll = compute_rolling_volatility(a.returns, window=ROLLING_WINDOW)
-        if roll.empty:
-            with st.container(border=True, key="card_vol", height="stretch"):
-                st.markdown(f"#### :material/ssid_chart: {ROLLING_WINDOW}-day volatility")
-                st.info("Choose a period of 3M or longer to see this chart.", icon=":material/info:")
-        else:
-            bench_roll = compute_rolling_volatility(a.bench_returns, window=ROLLING_WINDOW) if a.has_bench else pd.Series(dtype=float)
-            chart_card("vol", f":material/ssid_chart: {ROLLING_WINDOW}-day volatility",
-                       "How bumpy the ride was over the last 30 trading days. Lower is calmer.",
-                       plot_rolling_volatility(roll, bench_roll, s.benchmark_label))
-
-    left, right = st.columns(2)
-    with left:
-        if a.corr.shape[0] >= 2:
-            hi, lo = find_extreme_correlation_pairs(a.corr)
-            caption = "Green pairs move independently, which spreads risk; red pairs move together."
-            if hi and lo:
-                caption += f" Most alike: {hi[0]} & {hi[1]} ({hi[2]:.2f}). Least: {lo[0]} & {lo[1]} ({lo[2]:.2f})."
-            chart_card("corr", ":material/hub: Which holdings move together", caption, plot_correlation_heatmap(a.corr))
-        else:
-            with st.container(border=True, key="card_corr", height="stretch"):
-                st.markdown("#### :material/hub: Which holdings move together")
-                st.info("Needs at least 2 holdings.", icon=":material/info:")
-    with right:
         rr = compute_asset_risk_return(a.summary, a.prices, risk_free_rate=s.risk_free_rate)
         chart_card("rr", ":material/bubble_chart: Risk and return of each holding",
                    "Top-left is best: more return, less swing. Bigger bubbles are bigger positions.",
                    plot_risk_return_scatter(rr))
+    render_advanced(a, s)
+
+
+def render_advanced(a: Analysis, s: Settings) -> None:
+    """Measures for experienced users, kept out of the way."""
+    m = a.metrics
+    with st.expander("Advanced: more risk measures", icon=":material/tune:"):
+        r = st.container(key="kpis_risk").columns(3)
+        r[0].metric("Beta", f"{m.beta:.2f}" if a.has_bench else "n/a", border=True,
+                    help=f"How much the portfolio moves when the {s.benchmark_label} moves 1%. 1.2 means 1.2%.")
+        r[1].metric("Sortino ratio", f"{m.sortino_ratio:.2f}", border=True,
+                    help="Like Sharpe, but only counts the bad swings. Higher is better.")
+        r[2].metric("Bad-day loss (95% VaR)", f"{m.var_95:.2%}",
+                    f"about {format_money(m.total_value * m.var_95)} on 1 day in 20", delta_color="off",
+                    delta_arrow="off", border=True,
+                    help="On 1 trading day in 20, the portfolio lost at least this much in this period.")
+        left, right = st.columns(2)
+        with left:
+            roll = compute_rolling_volatility(a.returns, window=ROLLING_WINDOW)
+            if roll.empty:
+                with st.container(border=True, key="card_vol", height="stretch"):
+                    st.markdown(f"#### :material/ssid_chart: {ROLLING_WINDOW}-day volatility")
+                    st.info("Choose a period of 3M or longer to see this chart.", icon=":material/info:")
+            else:
+                bench_roll = (compute_rolling_volatility(a.bench_returns, window=ROLLING_WINDOW) if a.has_bench
+                              else pd.Series(dtype=float))
+                chart_card("vol", f":material/ssid_chart: {ROLLING_WINDOW}-day volatility",
+                           "How bumpy the ride was over the last 30 trading days. Lower is calmer.",
+                           plot_rolling_volatility(roll, bench_roll, s.benchmark_label))
+        with right:
+            if a.corr.shape[0] >= 2:
+                chart_card("corr", ":material/hub: Which holdings move together",
+                           "Green pairs move independently, which spreads risk; red pairs move together.",
+                           plot_correlation_heatmap(a.corr))
+            else:
+                with st.container(border=True, key="card_corr", height="stretch"):
+                    st.markdown("#### :material/hub: Which holdings move together")
+                    st.info("Needs at least 2 holdings.", icon=":material/info:")
 
 
 def render_allocation(a: Analysis) -> None:
@@ -546,9 +494,10 @@ def render_allocation(a: Analysis) -> None:
         })
 
 
-def render_glossary() -> None:
-    with st.expander("Words used in this app", icon=":material/menu_book:"):
+def render_help() -> None:
+    with st.expander("Help: words used and how the numbers are calculated", icon=":material/help:"):
         st.markdown(
+            "**Words used**\n\n"
             "- **Benchmark:** a market index, like the S&P 500, used to judge your results.\n"
             "- **CAGR:** the steady yearly growth that would give the same end result.\n"
             "- **Volatility:** how much the value swings up and down, scaled to a year.\n"
@@ -558,9 +507,8 @@ def render_glossary() -> None:
             "- **Beta:** how much the portfolio moves when the benchmark moves 1%.\n"
             "- **95% VaR:** the loss exceeded on only 1 trading day in 20.\n"
             "- **Correlation:** how closely two holdings move together, from -1 to 1.\n"
-            "- **Rebalancing:** buying and selling to bring weights back to a target.")
-    with st.expander("How the numbers are calculated", icon=":material/calculate:"):
-        st.markdown(
+            "- **Rebalancing:** buying and selling to bring weights back to a target.\n\n"
+            "**How the numbers are calculated**\n\n"
             "- Prices are daily closes adjusted for splits and dividends, aligned to shared trading days.\n"
             "- Portfolio value each day is shares × price, summed (buy and hold).\n"
             "- Yearly figures use 252 trading days. Volatility uses the sample standard deviation.\n"
@@ -579,12 +527,6 @@ def main() -> None:
     st.markdown("<p class='muted' style='font-size:1.05rem;margin-top:-.4rem'>See how your investments are doing, "
                 "how much risk they carry and how the money is spread, compared with a market index.</p>",
                 unsafe_allow_html=True)
-    st.markdown(steps_html([
-        ("Pick a portfolio", "Start with a sample or upload your own CSV in the sidebar."),
-        ("Choose a benchmark and period", "For example the S&P 500 over the last year."),
-        ("Read the results", "Key numbers first, then growth, risk and allocation."),
-    ]), unsafe_allow_html=True)
-
     settings = render_sidebar(samples)
     if settings.source == "Upload CSV" and settings.holdings.empty:
         st.info("Upload a portfolio CSV in the sidebar, or switch to **Sample** to explore.", icon=":material/upload_file:")
@@ -605,7 +547,7 @@ def main() -> None:
 
     render_kpis(analysis, settings)
     st.write("")
-    render_insights(analysis, settings)
+    render_insights(analysis)
     st.write("")
     perf, risk, alloc = st.tabs([":material/show_chart: Performance", ":material/shield: Risk",
                                  ":material/donut_large: Allocation"])
@@ -616,7 +558,7 @@ def main() -> None:
     with alloc:
         render_allocation(analysis)
 
-    render_glossary()
+    render_help()
     st.divider()
     st.caption(f"Built with Python, pandas, Plotly and Streamlit · Prices from Yahoo Finance, CNBC, Nasdaq and "
                f"CoinGecko · For information only · [Code on GitHub]({REPO_URL})")

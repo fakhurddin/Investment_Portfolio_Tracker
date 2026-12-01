@@ -23,12 +23,12 @@ Designed with a zero-friction first load (preloaded realistic portfolios), plain
   - Adjustable annual **Risk-Free Rate** slider (default `4.0%`).
 - **Executive KPI Strip & Plain-English Insights**
   - Total Portfolio Value & Unrealized P&L (`$` / `%`), Period Return / CAGR (vs. benchmark), Annualized Sharpe Ratio, Annualized Volatility, and Max Drawdown.
-  - Deterministic, data-backed summary insights covering top/bottom contributors, risk-adjusted benchmark comparison, pair correlations, and concentration alerts.
+  - Three plain-language findings: best and worst holdings, diversification and concentration (the benchmark comparison is shown on the KPI cards).
 - **Plain-Language Help:** every number has a short explanation on hover, each chart a one-line caption, and a glossary explains the terms.
 - **Three Interactive Dashboard Tabs**
-  1. **Performance:** Normalized Base-100 / `% Return` trajectory vs. benchmark, monthly return bars / calendar heatmap, top & bottom performers, and exportable holdings breakdown table.
-  2. **Risk:** Portfolio Beta, Sortino Ratio, 95% Daily Historical VaR, Concentration Check (top-1 > 25% / top-3 > 60% & HHI), Underwater Drawdown chart, Rolling 30-Day Annualized Volatility, Asset Correlation Heatmap, and Risk-vs-Return bubble scatter.
-  3. **Allocation:** Hierarchical Sunburst (`Asset Class -> Sector -> Ticker`), Donut breakdowns, and a Rebalancing Helper (Equal Weight or Custom Target Weights) showing exact `$` and share trades.
+  1. **Performance:** % return vs. the benchmark, monthly return bars, an exportable holdings table and a price-check table.
+  2. **Risk:** Drawdown chart and risk-vs-return bubbles; an *Advanced* section adds Beta, Sortino, 95% daily VaR, 30-day rolling volatility and a correlation heatmap.
+  3. **Allocation:** Treemap of holdings, donut by asset class or sector, and a Rebalancing Helper (Equal Weight or Custom Target Weights) showing exact `$` and share trades.
 
 ---
 

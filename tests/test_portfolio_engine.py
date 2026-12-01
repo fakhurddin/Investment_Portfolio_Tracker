@@ -241,7 +241,7 @@ def test_empty_data_edge_cases() -> None:
 
     conc = compute_concentration_metrics(empty_df)
     assert conc.top_ticker == "N/A"
-    assert generate_portfolio_insights(empty_df, metrics, empty_s, "S&P 500", empty_df, conc) == []
+    assert generate_portfolio_insights(empty_df, empty_df, conc) == []
 
 
 def test_rolling_volatility_and_correlations_non_empty() -> None:
@@ -292,8 +292,8 @@ def test_full_metrics_and_insights_generation() -> None:
     assert metrics.total_cost == pytest.approx(1500.0)
     assert metrics.total_pnl == pytest.approx(275.0)
 
-    insights = generate_portfolio_insights(summary, metrics, bench_ret, "S&P 500", corr, conc, risk_free_rate=0.04)
-    assert len(insights) == 4
+    insights = generate_portfolio_insights(summary, corr, conc)
+    assert len(insights) == 3
     assert any("AAA" in i.text and "BBB" in i.text for i in insights)
     assert all(i.tone in {"good", "warn", "info"} and i.title for i in insights)
 

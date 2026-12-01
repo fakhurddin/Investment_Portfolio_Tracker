@@ -12,7 +12,6 @@ from src.portfolio_engine import (
     compute_cumulative_returns,
     compute_drawdown_series,
     compute_monthly_returns,
-    compute_wealth_index,
 )
 from src.theme import AMBER, BG, BLUE, BORDER, FONT, GREEN, GREY, MUTED, PALETTE, RED, SURFACE, TEXT
 
@@ -60,21 +59,16 @@ def _line(series: pd.Series, name: str, color: str, hover: str, benchmark: bool 
 
 
 def plot_cumulative_performance(portfolio_returns: pd.Series, benchmark_returns: pd.Series,
-                                benchmark_label: str, mode: str = "growth") -> go.Figure:
-    """Portfolio vs benchmark: what 100 grew to ("growth") or the % return ("percent")."""
-    growth = mode == "growth"
-
-    def transform(r: pd.Series) -> pd.Series:
-        return compute_wealth_index(r, base=100.0) if growth else compute_cumulative_returns(r) * 100.0
-
-    hover = "%{y:.1f}" if growth else "%{y:+.1f}%"
+                                benchmark_label: str) -> go.Figure:
+    """Total % return of the portfolio and the benchmark since the start of the period."""
     fig = go.Figure()
     if not benchmark_returns.empty:
-        fig.add_trace(_line(transform(benchmark_returns), benchmark_label, GREY, hover, benchmark=True))
+        fig.add_trace(_line(compute_cumulative_returns(benchmark_returns) * 100.0, benchmark_label, GREY,
+                            "%{y:+.1f}%", benchmark=True))
     if not portfolio_returns.empty:
-        fig.add_trace(_line(transform(portfolio_returns), "Your portfolio", BLUE, hover))
-    fig.add_hline(y=100.0 if growth else 0.0, line_dash="dot", line_color=REFERENCE_LINE, line_width=1)
-    fig = _style(fig, height=380, y_suffix="" if growth else "%")
+        fig.add_trace(_line(compute_cumulative_returns(portfolio_returns) * 100.0, "Your portfolio", BLUE, "%{y:+.1f}%"))
+    fig.add_hline(y=0.0, line_dash="dot", line_color=REFERENCE_LINE, line_width=1)
+    fig = _style(fig, height=380, y_suffix="%")
     fig.update_layout(legend_traceorder="reversed")   # "Your portfolio" first, drawn on top
     return fig
 
@@ -142,17 +136,34 @@ def plot_correlation_heatmap(corr_matrix: pd.DataFrame) -> go.Figure:
     return fig
 
 
+def _label_positions(x: pd.Series, y: pd.Series) -> list[str]:
+    """Label above each bubble, or beside it when another bubble sits close above."""
+    x_span = (x.max() - x.min()) or 1.0
+    y_span = (y.max() - y.min()) or 1.0
+    positions = []
+    for i in range(len(x)):
+        crowded = any(
+            j != i and abs(x.iloc[j] - x.iloc[i]) / x_span < 0.08 and 0 <= (y.iloc[j] - y.iloc[i]) / y_span < 0.12
+            for j in range(len(x)))
+        side = "middle right" if x.iloc[i] >= x.median() else "middle left"
+        positions.append(side if crowded else "top center")
+    return positions
+
+
 def plot_risk_return_scatter(asset_rr_df: pd.DataFrame) -> go.Figure:
     """Each holding: yearly return (up) against volatility (right); bubble size is its weight."""
     if asset_rr_df.empty:
         return _empty()
     df = asset_rr_df.assign(volatility_pct=asset_rr_df["volatility"] * 100.0,
                             cagr_pct=asset_rr_df["cagr"] * 100.0, weight_pct=asset_rr_df["weight"] * 100.0)
+    df["label_pos"] = _label_positions(df["volatility_pct"], df["cagr_pct"])
     fig = px.scatter(df, x="volatility_pct", y="cagr_pct", size="weight_pct", color="asset_class", text="ticker",
                      size_max=38, color_discrete_map=category_colors(df["asset_class"]),
                      custom_data=["ticker", "sector", "weight_pct", "sharpe"])
+    for trace in fig.data:   # one trace per asset class; match each point to its label position
+        trace.textposition = df.loc[df["asset_class"] == trace.name, "label_pos"].tolist()
     fig.update_traces(
-        textposition="top center", cliponaxis=False, textfont=dict(color=TEXT, size=12),
+        cliponaxis=False, textfont=dict(color=TEXT, size=12),
         marker=dict(opacity=0.9, line=dict(color=BG, width=1.5)),
         hovertemplate=("<b>%{customdata[0]}</b> · %{customdata[1]}<br>Return %{y:+.1f}% a year<br>"
                        "Volatility %{x:.1f}%<br>Weight %{customdata[2]:.1f}%<extra></extra>"))
