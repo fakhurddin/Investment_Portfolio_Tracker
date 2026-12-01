@@ -6,7 +6,7 @@
 
 An interactive **Investment Portfolio Analytics & Risk Dashboard** built with **Python**, **Streamlit**, **Pandas**, **NumPy**, **Plotly**, and **yfinance** by **Fakhurddin J.**
 
-Designed with a zero-friction first load (preloaded realistic portfolios), clean separation between pure financial math (`src/portfolio_engine.py`) and UI (`app.py`), and comprehensive unit tests (`pytest`).
+Designed with a zero-friction first load (preloaded realistic portfolios), plain-language explanations for every number, a calm dark design, clean separation between pure financial math (`src/portfolio_engine.py`) and UI (`app.py`), and unit tests (`pytest`).
 
 ---
 
@@ -24,10 +24,11 @@ Designed with a zero-friction first load (preloaded realistic portfolios), clean
 - **Executive KPI Strip & Plain-English Insights**
   - Total Portfolio Value & Unrealized P&L (`$` / `%`), Period Return / CAGR (vs. benchmark), Annualized Sharpe Ratio, Annualized Volatility, and Max Drawdown.
   - Deterministic, data-backed summary insights covering top/bottom contributors, risk-adjusted benchmark comparison, pair correlations, and concentration alerts.
+- **Plain-Language Help:** every number has a short explanation on hover, each chart a one-line caption, and a glossary explains the terms.
 - **Three Interactive Dashboard Tabs**
-  1. **Portfolio Performance:** Normalized Base-100 / `% Return` trajectory vs. benchmark, monthly return bars / calendar heatmap, top & bottom performers, and exportable holdings breakdown table.
-  2. **Risk Overview:** Portfolio Beta, Sortino Ratio, 95% Daily Historical VaR, Concentration Check (top-1 > 25% / top-3 > 60% & HHI), Underwater Drawdown chart, Rolling 30-Day Annualized Volatility, Asset Correlation Heatmap, and Risk-vs-Return bubble scatter.
-  3. **Allocation & Drill-Down:** Hierarchical Sunburst (`Asset Class -> Sector -> Ticker`), Donut breakdowns, and a Rebalancing Helper (Equal Weight or Custom Target Weights) showing exact `$` and share trades.
+  1. **Performance:** Normalized Base-100 / `% Return` trajectory vs. benchmark, monthly return bars / calendar heatmap, top & bottom performers, and exportable holdings breakdown table.
+  2. **Risk:** Portfolio Beta, Sortino Ratio, 95% Daily Historical VaR, Concentration Check (top-1 > 25% / top-3 > 60% & HHI), Underwater Drawdown chart, Rolling 30-Day Annualized Volatility, Asset Correlation Heatmap, and Risk-vs-Return bubble scatter.
+  3. **Allocation:** Hierarchical Sunburst (`Asset Class -> Sector -> Ticker`), Donut breakdowns, and a Rebalancing Helper (Equal Weight or Custom Target Weights) showing exact `$` and share trades.
 
 ---
 
@@ -60,21 +61,22 @@ All portfolio calculations use share-weighted buy-and-hold daily market values $
 
 ```text
 investment-portfolio-tracker/
-├── app.py                        # Streamlit app entry point & layout
+├── app.py                        # Streamlit app: sidebar, KPIs, insights and the three tabs
 ├── src/
 │   ├── __init__.py
-│   ├── data_loader.py            # Sample portfolios, CSV validation, cached multi-source orchestrator
+│   ├── theme.py                  # One dark palette shared by the app and every chart
+│   ├── data_loader.py            # Sample portfolios, CSV validation, cached multi-source market data
 │   ├── price_providers.py        # Yahoo, CNBC, Nasdaq & CoinGecko adapters for verification/failover
 │   ├── portfolio_engine.py       # Pure financial, risk & price reconciliation math (unit-tested)
-│   └── charts.py                 # Reusable dark-theme Plotly visualizations
+│   └── charts.py                 # Plotly charts in the app's dark style
 ├── data/
 │   └── sample_portfolios.csv     # Preloaded realistic sample portfolios
 ├── tests/
 │   └── test_portfolio_engine.py  # Pytest suite for financial formulas & edge cases
 ├── .streamlit/
-│   └── config.toml               # Dark theme (#1C1917 bg, #26201D surface, #60A5FA accent)
-├── .gitignore
-├── requirements.txt
+│   └── config.toml               # Dark theme: Inter font, rounded corners, #1C1917 background, #60A5FA accent
+├── requirements.txt              # App dependencies (pinned)
+├── requirements-dev.txt          # Adds pytest
 └── README.md
 ```
 
@@ -87,15 +89,15 @@ investment-portfolio-tracker/
 git clone https://github.com/fakhurddin/Investment_Portfolio_Tracker.git
 cd Investment_Portfolio_Tracker
 
-# 2. Create and activate a Python 3.11+ virtual environment
+# 2. Create and activate a Python 3.11+ virtual environment (the demo uses 3.13)
 python -m venv .venv
 # Windows:
 .venv\Scripts\activate
 # macOS / Linux:
 source .venv/bin/activate
 
-# 3. Install dependencies
-pip install -r requirements.txt
+# 3. Install dependencies (requirements-dev.txt adds pytest)
+pip install -r requirements-dev.txt
 
 # 4. Run unit tests
 pytest -v

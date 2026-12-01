@@ -1,4 +1,4 @@
-"""Data loading, CSV validation, and cached market data retrieval via yfinance."""
+"""Sample portfolios, CSV validation and cached market data (history + verified live prices)."""
 
 from __future__ import annotations
 
@@ -21,14 +21,14 @@ from src.price_providers import (
 
 @dataclass(frozen=True)
 class MarketDataBundle:
-    """Complete historical and multi-source reconciled current price bundle."""
+    """Price history plus the verified current price of every ticker."""
 
     prices_df: pd.DataFrame
     reconciled_prices: dict[str, float]
     daily_changes: dict[str, float | None]
     verification_df: pd.DataFrame
-    history_sources: dict[str, str]
     invalid_tickers: list[str]
+
 
 REQUIRED_COLUMNS: tuple[str, ...] = (
     "ticker",
@@ -56,6 +56,11 @@ TIMEFRAME_DAYS: dict[str, int | None] = {
 }
 
 SAMPLE_DATA_PATH: Path = Path(__file__).resolve().parent.parent / "data" / "sample_portfolios.csv"
+
+
+def empty_holdings() -> pd.DataFrame:
+    """A holdings table with the right columns and no rows."""
+    return pd.DataFrame(columns=list(REQUIRED_COLUMNS))
 
 
 def load_sample_portfolios() -> dict[str, pd.DataFrame]:
@@ -92,14 +97,14 @@ def validate_holdings_dataframe(raw_df: pd.DataFrame) -> tuple[pd.DataFrame, lis
     """Validate and normalize a holdings DataFrame against schema and numeric constraints."""
     errors: list[str] = []
     if raw_df is None or raw_df.empty:
-        return pd.DataFrame(columns=list(REQUIRED_COLUMNS)), ["Holdings table is empty."]
+        return empty_holdings(), ["Holdings table is empty."]
 
     df = raw_df.copy()
     df.columns = [str(c).strip().lower() for c in df.columns]
 
     missing = [col for col in REQUIRED_COLUMNS if col not in df.columns]
     if missing:
-        return pd.DataFrame(columns=list(REQUIRED_COLUMNS)), [
+        return empty_holdings(), [
             f"Missing required column(s): {', '.join(missing)}. "
             f"Expected columns: {', '.join(REQUIRED_COLUMNS)}."
         ]
@@ -107,7 +112,7 @@ def validate_holdings_dataframe(raw_df: pd.DataFrame) -> tuple[pd.DataFrame, lis
     df = df[list(REQUIRED_COLUMNS)].copy()
     df = df.dropna(how="all").reset_index(drop=True)
     if df.empty:
-        return pd.DataFrame(columns=list(REQUIRED_COLUMNS)), ["CSV contains no valid holding rows."]
+        return empty_holdings(), ["CSV contains no valid holding rows."]
 
     df["ticker"] = df["ticker"].fillna("").astype(str).str.strip().str.upper()
     blank_tickers = df[df["ticker"] == ""]
@@ -132,7 +137,7 @@ def validate_holdings_dataframe(raw_df: pd.DataFrame) -> tuple[pd.DataFrame, lis
     )
 
     if errors:
-        return pd.DataFrame(columns=list(REQUIRED_COLUMNS)), errors
+        return empty_holdings(), errors
 
     return df.reset_index(drop=True), []
 
@@ -141,8 +146,8 @@ def parse_uploaded_csv(uploaded_file) -> tuple[pd.DataFrame, list[str]]:
     """Read and validate a user-uploaded CSV file."""
     try:
         raw_df = pd.read_csv(uploaded_file)
-    except Exception as exc:
-        return pd.DataFrame(columns=list(REQUIRED_COLUMNS)), [f"Could not parse CSV file: {exc}"]
+    except (ValueError, UnicodeDecodeError) as exc:
+        return empty_holdings(), [f"Could not read the CSV file: {exc}"]
 
     return validate_holdings_dataframe(raw_df)
 
@@ -299,17 +304,6 @@ def fetch_price_history_with_sources(
     return clean_prices, history_sources, invalid_tickers
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
-def fetch_price_history(
-    tickers: tuple[str, ...],
-    start_date: date,
-    end_date: date,
-) -> tuple[pd.DataFrame, list[str]]:
-    """Fetch split/dividend-adjusted daily close prices with multi-source failover."""
-    clean_prices, _, invalid_tickers = fetch_price_history_with_sources(tickers, start_date, end_date)
-    return clean_prices, invalid_tickers
-
-
 @st.cache_data(ttl=300, show_spinner=False)
 def fetch_live_verified_quotes(
     tickers: tuple[str, ...],
@@ -359,6 +353,5 @@ def build_market_data_bundle(
         reconciled_prices=reconciled_prices,
         daily_changes=daily_changes,
         verification_df=verification_df,
-        history_sources=history_sources,
         invalid_tickers=invalid_tickers,
     )

@@ -48,6 +48,15 @@ class ConcentrationMetrics:
 
 
 @dataclass(frozen=True)
+class Insight:
+    """One plain-language finding: a short title, a sentence and a tone (good, warn or info)."""
+
+    title: str
+    text: str
+    tone: str = "info"
+
+
+@dataclass(frozen=True)
 class ReconciledPrice:
     """Multi-source price verification and consensus result for a single ticker."""
 
@@ -57,7 +66,6 @@ class ReconciledPrice:
     sources_used: int
     spread_pct: float
     status: str
-    primary_source: str
 
 
 def reconcile_ticker_prices(
@@ -99,7 +107,6 @@ def reconcile_ticker_prices(
                 sources_used=1,
                 spread_pct=0.0,
                 status="History Fallback",
-                primary_source="Historical Close",
             )
         return ReconciledPrice(
             ticker=ticker,
@@ -108,11 +115,9 @@ def reconcile_ticker_prices(
             sources_used=0,
             spread_pct=0.0,
             status="Unavailable",
-            primary_source="None",
         )
 
     vals = list(valid.values())
-    names = list(valid.keys())
 
     if len(vals) == 1:
         return ReconciledPrice(
@@ -122,7 +127,6 @@ def reconcile_ticker_prices(
             sources_used=1,
             spread_pct=0.0,
             status="Single Source",
-            primary_source=names[0],
         )
 
     if len(vals) == 2:
@@ -136,7 +140,6 @@ def reconcile_ticker_prices(
                 sources_used=2,
                 spread_pct=float(spread),
                 status="Verified (2/2 Agree)",
-                primary_source="Consensus",
             )
         return ReconciledPrice(
             ticker=ticker,
@@ -145,7 +148,6 @@ def reconcile_ticker_prices(
             sources_used=2,
             spread_pct=float(spread),
             status="Divergence (>1%)",
-            primary_source=names[0],
         )
 
     median_val = float(np.median(vals))
@@ -160,11 +162,9 @@ def reconcile_ticker_prices(
             status = f"Verified ({len(vals)}/{len(vals)} Agree)"
         else:
             status = "Divergence (>1%)"
-        primary = "Consensus"
     else:
         reconciled = median_val
         status = "Divergence (>1%)"
-        primary = "Median"
 
     return ReconciledPrice(
         ticker=ticker,
@@ -173,7 +173,6 @@ def reconcile_ticker_prices(
         sources_used=len(vals),
         spread_pct=float(spread),
         status=status,
-        primary_source=primary,
     )
 
 
@@ -811,6 +810,12 @@ def compute_portfolio_metrics(
     )
 
 
+def format_money(value: float, signed: bool = False) -> str:
+    """$1,234 or, with signed=True, +$1,234 / -$1,234."""
+    sign = ("+" if value >= 0 else "-") if signed else ("-" if value < 0 else "")
+    return f"{sign}${abs(value):,.0f}"
+
+
 def generate_portfolio_insights(
     holdings_summary: pd.DataFrame,
     portfolio_metrics: PortfolioMetrics,
@@ -819,71 +824,59 @@ def generate_portfolio_insights(
     corr_matrix: pd.DataFrame,
     concentration: ConcentrationMetrics,
     risk_free_rate: float = 0.04,
-) -> list[str]:
-    """Generate 3-4 deterministic, data-backed plain-English portfolio insights."""
-    insights: list[str] = []
+) -> list[Insight]:
+    """Up to four data-backed findings in plain language."""
+    insights: list[Insight] = []
+    has_holdings = holdings_summary is not None and not holdings_summary.empty
 
-    if holdings_summary is not None and not holdings_summary.empty:
+    if has_holdings:
         best = holdings_summary.loc[holdings_summary["unrealized_pnl_pct"].idxmax()]
         worst = holdings_summary.loc[holdings_summary["unrealized_pnl_pct"].idxmin()]
         if len(holdings_summary) == 1:
-            insights.append(
-                f"**Single-Position Return:** **{best['ticker']}** drives 100% of this slice "
-                f"with an unrealized return of **{best['unrealized_pnl_pct']:+.1%}** "
-                f"(${best['unrealized_pnl']:+,.0f})."
-            )
+            text = (f"**{best['ticker']}** is the only holding here, at **{best['unrealized_pnl_pct']:+.1%}** "
+                    f"({format_money(best['unrealized_pnl'], signed=True)}) against what you paid.")
         else:
-            insights.append(
-                f"**Top & Bottom Contributors:** **{best['ticker']}** leads unrealized performance "
-                f"at **{best['unrealized_pnl_pct']:+.1%}** (${best['unrealized_pnl']:+,.0f}), "
-                f"while **{worst['ticker']}** lags at **{worst['unrealized_pnl_pct']:+.1%}** "
-                f"(${worst['unrealized_pnl']:+,.0f})."
-            )
+            text = (f"**{best['ticker']}** is up the most at **{best['unrealized_pnl_pct']:+.1%}** "
+                    f"({format_money(best['unrealized_pnl'], signed=True)}); **{worst['ticker']}** is weakest at "
+                    f"**{worst['unrealized_pnl_pct']:+.1%}** ({format_money(worst['unrealized_pnl'], signed=True)}).")
+        insights.append(Insight("Best and worst holdings", text,
+                                "good" if best["unrealized_pnl_pct"] >= 0 else "warn"))
 
     clean_bench = _clean_returns(benchmark_returns)
     if not clean_bench.empty and portfolio_metrics.trading_days >= 2:
         bench_sharpe = compute_sharpe_ratio(clean_bench, risk_free_rate=risk_free_rate)
-        bench_ret = compute_total_return(clean_bench)
-        ret_diff = portfolio_metrics.period_return - bench_ret
-        sharpe_diff = portfolio_metrics.sharpe_ratio - bench_sharpe
-        risk_verdict = "outperformed" if sharpe_diff >= 0 else "trailed"
-        ret_verdict = "ahead of" if ret_diff >= 0 else "behind"
-        insights.append(
-            f"**Benchmark Comparison ({benchmark_label}):** The portfolio returned "
-            f"**{portfolio_metrics.period_return:+.1%}** ({ret_diff:+.1%} {ret_verdict} benchmark) "
-            f"and **{risk_verdict}** on a risk-adjusted basis with a Sharpe ratio of "
-            f"**{portfolio_metrics.sharpe_ratio:.2f}** vs. **{bench_sharpe:.2f}** "
-            f"(Beta: **{portfolio_metrics.beta:.2f}**)."
-        )
+        ret_diff = portfolio_metrics.period_return - compute_total_return(clean_bench)
+        ahead = ret_diff >= 0
+        insights.append(Insight(
+            f"Compared with the {benchmark_label}",
+            f"The portfolio returned **{portfolio_metrics.period_return:+.1%}**, "
+            f"**{abs(ret_diff):.1%} {'ahead of' if ahead else 'behind'}** the index. Return per unit of risk "
+            f"(Sharpe) is **{portfolio_metrics.sharpe_ratio:.2f}** vs **{bench_sharpe:.2f}**, and it moves "
+            f"**{portfolio_metrics.beta:.2f}x** as much as the index.",
+            "good" if ahead else "warn"))
 
     highest_pair, lowest_pair = find_extreme_correlation_pairs(corr_matrix)
     if highest_pair is not None:
         t1, t2, hi = highest_pair
-        msg = (
-            f"**Correlation & Diversification:** **{t1}** and **{t2}** show the strongest "
-            f"co-movement (**{hi:.2f}** correlation)"
-        )
+        text = f"**{t1}** and **{t2}** move together the most (correlation **{hi:.2f}**)"
         if lowest_pair is not None and (lowest_pair[0], lowest_pair[1]) != (t1, t2):
             lt1, lt2, lo = lowest_pair
-            msg += f", whereas **{lt1}** and **{lt2}** provide the best pair diversification (**{lo:.2f}**)."
+            text += f"; **{lt1}** and **{lt2}** spread risk the best (**{lo:.2f}**)."
         else:
-            msg += "."
-        insights.append(msg)
+            text += "."
+        insights.append(Insight("Diversification", text, "info"))
 
-    if holdings_summary is not None and not holdings_summary.empty:
-        if concentration.is_single_concentrated or concentration.is_top3_concentrated:
-            insights.append(
-                f"**Concentration Warning:** Top holding **{concentration.top_ticker}** accounts for "
-                f"**{concentration.top_weight:.1%}** and the top 3 holdings represent "
-                f"**{concentration.top3_weight:.1%}** of total value (effective bets: "
-                f"**{concentration.effective_holdings:.1f}**). Consider trimming concentrated weights."
-            )
+    if has_holdings:
+        concentrated = concentration.is_single_concentrated or concentration.is_top3_concentrated
+        if concentrated:
+            text = (f"**{concentration.top_ticker}** is **{concentration.top_weight:.1%}** of the value and the top 3 "
+                    f"make up **{concentration.top3_weight:.1%}**, so a few positions drive most results. "
+                    "Consider trimming the largest weights.")
         else:
-            insights.append(
-                f"**Balanced Diversification:** No single holding exceeds 25% "
-                f"(largest is **{concentration.top_ticker}** at **{concentration.top_weight:.1%}**), "
-                f"top-3 weight is **{concentration.top3_weight:.1%}**, and effective holdings count is "
-                f"**{concentration.effective_holdings:.1f}**."
-            )
+            text = (f"No holding is above 25% (largest: **{concentration.top_ticker}** at "
+                    f"**{concentration.top_weight:.1%}**) and the top 3 are **{concentration.top3_weight:.1%}**.")
+        insights.append(Insight("Concentration" if concentrated else "Well spread",
+                                text + f" That is like owning **{concentration.effective_holdings:.1f}** "
+                                "equal-sized positions.", "warn" if concentrated else "good"))
 
     return insights

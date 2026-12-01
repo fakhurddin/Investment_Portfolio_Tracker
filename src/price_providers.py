@@ -312,11 +312,6 @@ def gather_multi_source_quotes(
     Returns (quotes_by_source, best_daily_changes).
     """
     unique = list(dict.fromkeys(str(t).strip().upper() for t in tickers if str(t).strip()))
-    yahoo_quotes: dict[str, float | None] = {t: None for t in unique}
-    yahoo_changes: dict[str, float | None] = {t: None for t in unique}
-    nasdaq_quotes: dict[str, float | None] = {t: None for t in unique}
-    nasdaq_changes: dict[str, float | None] = {t: None for t in unique}
-
     if not unique:
         return {"Yahoo Finance": {}, "CNBC": {}, "Nasdaq": {}}, {}
 
@@ -325,36 +320,23 @@ def gather_multi_source_quotes(
         cg_future = pool.submit(fetch_coingecko_quotes, unique)
         yh_futures = {t: pool.submit(fetch_yahoo_v8_quote, t) for t in unique}
         nq_futures = {t: pool.submit(fetch_nasdaq_quote, t) for t in unique}
-
         cnbc_quotes, cnbc_changes = cnbc_future.result()
         cg_quotes, cg_changes = cg_future.result()
-        for t, fut in yh_futures.items():
-            px, chg = fut.result()
-            yahoo_quotes[t] = px
-            yahoo_changes[t] = chg
-        for t, fut in nq_futures.items():
-            px, chg = fut.result()
-            nasdaq_quotes[t] = px
-            nasdaq_changes[t] = chg
+        yahoo = {t: f.result() for t, f in yh_futures.items()}
+        nasdaq = {t: f.result() for t, f in nq_futures.items()}
 
     quotes_by_source: dict[str, dict[str, float | None]] = {
-        "Yahoo Finance": yahoo_quotes,
+        "Yahoo Finance": {t: yahoo[t][0] for t in unique},
         "CNBC": cnbc_quotes,
-        "Nasdaq": nasdaq_quotes,
+        "Nasdaq": {t: nasdaq[t][0] for t in unique},
     }
     if any(v is not None for v in cg_quotes.values()):
         quotes_by_source["CoinGecko"] = {t: cg_quotes.get(t) for t in unique}
 
+    # Daily change: first source that has one, in order of reliability
     daily_changes: dict[str, float | None] = {}
     for t in unique:
-        daily_changes[t] = (
-            yahoo_changes.get(t)
-            if yahoo_changes.get(t) is not None
-            else (
-                nasdaq_changes.get(t)
-                if nasdaq_changes.get(t) is not None
-                else (cnbc_changes.get(t) if cnbc_changes.get(t) is not None else cg_changes.get(t))
-            )
-        )
+        candidates = (yahoo[t][1], nasdaq[t][1], cnbc_changes.get(t), cg_changes.get(t))
+        daily_changes[t] = next((c for c in candidates if c is not None), None)
 
     return quotes_by_source, daily_changes

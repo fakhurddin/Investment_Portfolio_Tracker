@@ -1,7 +1,24 @@
 [theme]
 base = "dark"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+baseFontSize = 15
 primaryColor = "#60A5FA"
 backgroundColor = "#1C1917"
-secondaryBackgroundColor = "#26201D"
+secondaryBackgroundColor = "#2F2825"
 textColor = "#EDE8E3"
-font = "sans serif"
+borderColor = "#3A322E"
+showWidgetBorder = true
+baseRadius = "0.75rem"
+buttonRadius = "full"
+greenColor = "#34D399"
+orangeColor = "#FBBF24"
+redColor = "#F87171"
+blueColor = "#60A5FA"
+chartCategoricalColors = ["#60A5FA", "#34D399", "#FBBF24", "#A78BFA", "#FB7185", "#2DD4BF"]
+
+[theme.sidebar]
+backgroundColor = "#171412"
+secondaryBackgroundColor = "#26201D"
+
+[server]
+headless = true

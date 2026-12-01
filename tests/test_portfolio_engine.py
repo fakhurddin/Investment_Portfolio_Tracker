@@ -294,7 +294,8 @@ def test_full_metrics_and_insights_generation() -> None:
 
     insights = generate_portfolio_insights(summary, metrics, bench_ret, "S&P 500", corr, conc, risk_free_rate=0.04)
     assert len(insights) == 4
-    assert any("AAA" in b and "BBB" in b for b in insights)
+    assert any("AAA" in i.text and "BBB" in i.text for i in insights)
+    assert all(i.tone in {"good", "warn", "info"} and i.title for i in insights)
 
 
 def test_reconcile_ticker_prices_consensus_and_outlier_rejection() -> None:
